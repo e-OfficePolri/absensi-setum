@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email == '98010786@polri.go.id';
+    }
+
+    function linkedPersonel(personelId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/pegawai/$(personelId))
+        && get(/databases/$(database)/documents/pegawai/$(personelId)).data.uidAuth == request.auth.uid;
+    }
+
+    match /pegawai/{personelId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uidAuth == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /absensi_harian/{absensiId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.uid_personel == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.uid_personel == request.auth.uid
+        && linkedPersonel(request.resource.data.personel_id)
+        && request.resource.data.nama_pegawai
+          == get(/databases/$(database)/documents/pegawai/$(request.resource.data.personel_id)).data.nama;
+
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.uid_personel == request.auth.uid
+          && request.resource.data.uid_personel == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['waktu_pulang', 'foto_pulang']));
+
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
