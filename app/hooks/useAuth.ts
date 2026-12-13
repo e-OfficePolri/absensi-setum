@@ -1,39 +1,68 @@
-// app/hooks/useAuth.ts
+'use client';
+
 import { useState, useEffect } from 'react';
-import { auth } from '../firebase'; // Pastikan path impor firebase ini benar
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { auth, db } from '../firebase';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 
+const EMAIL_ADMIN = '98010786@polri.go.id';
+
 export const useAuth = () => {
-  // State untuk menyimpan status autentikasi
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [personel, setPersonel] = useState<any | null>(null);
   const router = useRouter();
-  
-  // Variabel email admin
-  const EMAIL_ADMIN = "98010786@polri.go.id";
 
   useEffect(() => {
-    // Mengecek status login user menggunakan Firebase Auth
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        setIsAdmin(user.email === EMAIL_ADMIN); // Set true jika email cocok
-        setIsCheckingAuth(false); // Selesai mengecek
-      } else {
-        router.push('/login'); // Lempar ke halaman login jika belum masuk
+    let active = true;
+
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        if (active) router.replace('/login');
+        return;
+      }
+
+      if (active) {
+        setCurrentUser(user);
+        setIsAdmin(user.email?.toLowerCase() === EMAIL_ADMIN);
+      }
+
+      try {
+        // Identitas personel ditentukan dari UID Firebase, bukan nama yang dipilih pengguna.
+        const profileQuery = query(
+          collection(db, 'pegawai'),
+          where('uidAuth', '==', user.uid),
+          limit(1)
+        );
+        const profileSnapshot = await getDocs(profileQuery);
+        if (!active) return;
+
+        if (profileSnapshot.empty) {
+          setPersonel(null);
+        } else {
+          const profileDoc = profileSnapshot.docs[0];
+          setPersonel({ id: profileDoc.id, ...profileDoc.data() });
+        }
+      } catch (error) {
+        console.error('Gagal memuat identitas personel:', error);
+        if (active) setPersonel(null);
+      } finally {
+        if (active) setIsCheckingAuth(false);
       }
     });
 
-    // Membersihkan listener saat komponen dibongkar (unmount)
-    return () => unsubscribeAuth();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [router]);
 
-  // Fungsi untuk logout
   const handleLogout = async () => {
     await signOut(auth);
-    router.push('/login');
+    router.replace('/login');
   };
 
-  // Mengembalikan nilai agar bisa digunakan oleh file/komponen lain
-  return { isCheckingAuth, isAdmin, handleLogout };
+  return { isCheckingAuth, isAdmin, currentUser, personel, handleLogout };
 };
