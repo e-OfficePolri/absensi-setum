@@ -36,7 +36,7 @@ export default function ManajemenPersonel() {
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      if (user && user.email === EMAIL_ADMIN) {
+      if (user && user.email?.toLowerCase() === EMAIL_ADMIN) {
         setIsCheckingAuth(false);
       } else {
         toast.error('Akses ditolak. Anda bukan Admin.');
