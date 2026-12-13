@@ -24,9 +24,19 @@ export const useAuth = () => {
         return;
       }
 
+      const adminUser = user.email?.toLowerCase() === EMAIL_ADMIN;
       if (active) {
         setCurrentUser(user);
-        setIsAdmin(user.email?.toLowerCase() === EMAIL_ADMIN);
+        setIsAdmin(adminUser);
+      }
+
+      // Akun Admin memang bukan akun personel dan tidak memerlukan profil pegawai.
+      if (adminUser) {
+        if (active) {
+          setPersonel(null);
+          setIsCheckingAuth(false);
+        }
+        return;
       }
 
       try {
