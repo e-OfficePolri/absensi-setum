@@ -1,33 +1,48 @@
-// app/utils/buatAkunPersonel.ts
-import { initializeApp } from 'firebase/app';
-import { getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import { doc, updateDoc } from 'firebase/firestore';
-import { db, firebaseConfig } from '../firebase'; 
+import { db, firebaseConfig } from '../firebase';
 
 export const daftarkanAkunPersonel = async (
-  idDokumen: string, 
-  emailInput: string, 
+  idDokumen: string,
+  emailInput: string,
   passwordInput: string
 ) => {
+  const appName = `PendaftaranApp-${idDokumen}`;
+  let appPendaftaran: ReturnType<typeof initializeApp> | null = null;
+  let userBaru: import('firebase/auth').User | null = null;
+
   try {
-    // 1. Membuat "Aplikasi Kedua" agar Admin tidak ter-logout
-    const appPendaftaran = initializeApp(firebaseConfig, 'PendaftaranApp');
+    // Aplikasi Auth terpisah mencegah sesi Admin utama tergantikan.
+    appPendaftaran = initializeApp(firebaseConfig, appName);
     const authPendaftaran = getAuth(appPendaftaran);
+    const userCredential = await createUserWithEmailAndPassword(
+      authPendaftaran,
+      emailInput.trim(),
+      passwordInput
+    );
+    userBaru = userCredential.user;
 
-    // 2. Mendaftarkan email dan password
-    const userCredential = await createUserWithEmailAndPassword(authPendaftaran, emailInput, passwordInput);
-    const userBaru = userCredential.user;
-
-    // 3. Menyimpan Email dan UID ke database pegawai
-    const referensiPersonel = doc(db, 'pegawai', idDokumen); 
-    await updateDoc(referensiPersonel, {
-      email: emailInput,
+    await updateDoc(doc(db, 'pegawai', idDokumen), {
+      email: emailInput.trim(),
       uidAuth: userBaru.uid
     });
 
-    return { sukses: true, pesan: "Akun berhasil dibuat!" };
+    return { sukses: true, pesan: 'Akun berhasil dibuat!' };
   } catch (error: any) {
-    console.error("Gagal membuat akun:", error);
-    return { sukses: false, pesan: error.message };
+    console.error('Gagal membuat akun personel:', error);
+    // Jika pembuatan profil gagal setelah Auth berhasil, bersihkan akun yatim.
+    if (userBaru) {
+      try { await deleteUser(userBaru); } catch (cleanupError) {
+        console.error('Gagal membersihkan akun Auth yang tidak terhubung:', cleanupError);
+      }
+    }
+    return { sukses: false, pesan: error?.message || 'Terjadi kesalahan saat membuat akun.' };
+  } finally {
+    if (appPendaftaran) {
+      try { await deleteApp(appPendaftaran); } catch (cleanupError) {
+        console.error('Gagal menutup aplikasi Firebase sementara:', cleanupError);
+      }
+    }
   }
 };
