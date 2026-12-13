@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 import { Toaster } from 'react-hot-toast';
 import TabelAbsensi from './components/TabelAbsensi';
 import FormAbsensi from './components/FormAbsensi';
@@ -12,7 +11,6 @@ import { useLaporan } from './hooks/useLaporan';
 import FilterAbsensi from './components/FilterAbsensi';
 
 export default function Home() {
-  const router = useRouter();
   const { isCheckingAuth, isAdmin, currentUser, personel, handleLogout } = useAuth();
   const {
     statusKehadiran, setStatusKehadiran, loading, daftarAbsen,
@@ -108,13 +106,14 @@ export default function Home() {
         <DashboardAdmin isAdmin={isAdmin} kehadiranHariIni={kehadiranHariIni} totalDataAbsen={daftarAbsen.length} dataChart={dataChart} opsiChart={opsiChart} />
       )}
 
-      {!personel ? (
+      {!isAdmin && !personel && (
         <div className="card" style={{ padding: '1.5rem', marginBottom: '2rem' }}>
           <h2 style={{ color: '#991b1b' }}>Akun belum terhubung dengan data personel</h2>
-          <p>Admin perlu menghubungkan UID akun Firebase ini ke satu data personel sebelum akun dapat melakukan absensi.</p>
-          {isAdmin && <p>Untuk akun Admin, tautkan UID akun Admin ke data personel yang sesuai atau gunakan akun personel terpisah untuk absensi.</p>}
+          <p>Admin perlu menghubungkan UID akun Firebase ini ke data personel sebelum akun dapat melakukan absensi.</p>
         </div>
-      ) : (
+      )}
+
+      {!isAdmin && personel && (
         <FormAbsensi
           butuhKamera={butuhKamera}
           kameraTerbuka={kameraTerbuka}
